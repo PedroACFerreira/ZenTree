@@ -90,6 +90,7 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: cargo clippy --locked --all-targets --target ${{ matrix.target }} -- -D warnings -D unused -D dead-code
       - name: Build release binary
+        shell: bash
         env:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: |
