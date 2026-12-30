@@ -140,6 +140,11 @@ fn cow_cloning_preserves_zero_exclusive_venv_extents_skips_target_and_injects_pa
     assert!(fb_out.status.success());
     let fb_json = String::from_utf8_lossy(&fb_out.stdout);
     assert!(fb_json.contains("\"cow_strategy\":\"isolated-copy\""), "fb_json: {fb_json}");
+    let fb_list = env.run_ok(&["list", "--json"]);
+    assert!(
+        fb_list.contains("\"name\":\"fb-worker\"") && fb_list.contains("\"shared_cow_bytes\":0,"),
+        "isolated-copy fallback must report 0 shared_cow_bytes in list --json: {fb_list}"
+    );
     let fb_path = PathBuf::from(env.run_ok(&["path", "fb-worker"]).trim());
     let fb_gi = fs::symlink_metadata(fb_path.join(".venv/.gitignore")).unwrap();
     assert!(fb_gi.file_type().is_file() && !fb_gi.file_type().is_symlink());

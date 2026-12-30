@@ -1,5 +1,9 @@
 # Changelog
 
+## ZenTree v0.1.1 (2026-12-30)
+
+- **Accurate disk accounting on non-CoW filesystems (`ext4`, `overlayfs`, HFS+, FAT32/ExFAT):** When a sandbox falls back to `isolated-copy` on filesystems without reflink/clonefile support, `ztree new`, `ztree list`, `ztree status`, and local telemetry now report `0` shared CoW bytes and the true exclusive copied byte count instead of crediting zero-copy CoW savings.
+
 ## ZenTree v0.1.0 (2026-12-30)
 
 Initial public release of `ZenTree` (`ztree` / `zwt`), an instant Copy-on-Write Git worktree sandbox manager for parallel coding agents and developer workflows.

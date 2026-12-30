@@ -535,8 +535,14 @@ pub fn create_sandbox(git_bin: &Path, opts: &NewSandboxOpts) -> io::Result<Creat
             let _ = spawn_detached_companion_warm(&canon_wt);
         }
 
-        add_metric(CNT_COW_FILES, cow.files_cloned);
-        add_metric(CNT_COW_BYTES_SAVED, cow.logical_bytes);
+        let is_zero_copy = matches!(
+            cow.strategy.as_str(),
+            "ficlone-cow" | "apfs-clonefile" | "ntfs-hardlink" | "refs-block-clone"
+        );
+        if is_zero_copy {
+            add_metric(CNT_COW_FILES, cow.files_cloned);
+            add_metric(CNT_COW_BYTES_SAVED, cow.logical_bytes);
+        }
 
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
         Ok(CreatedSandbox { lease, cow, elapsed_ms })
@@ -574,9 +580,20 @@ pub fn cmd_new(git_bin: &Path, opts: NewSandboxOpts) -> i32 {
             } else {
                 let cow_note = if created.cow.cloned_dirs.is_empty() {
                     "clean git checkout".to_string()
-                } else {
+                } else if matches!(
+                    created.cow.strategy.as_str(),
+                    "ficlone-cow" | "apfs-clonefile" | "ntfs-hardlink" | "refs-block-clone"
+                ) {
                     format!(
                         "CoW {} [{}]: {} files, {} logical (~0 B exclusive)",
+                        created.cow.strategy,
+                        created.cow.cloned_dirs.join(", "),
+                        created.cow.files_cloned,
+                        format_bytes(created.cow.logical_bytes)
+                    )
+                } else {
+                    format!(
+                        "env {} [{}]: {} files, {} copied",
                         created.cow.strategy,
                         created.cow.cloned_dirs.join(", "),
                         created.cow.files_cloned,
@@ -1047,11 +1064,15 @@ fn build_row_from_lease(
     let extents = if with_extents {
         inspect_tree_extents(&lease.worktree_path)
     } else {
+        let is_zero_copy = matches!(
+            lease.cow_strategy.as_str(),
+            "ficlone-cow" | "apfs-clonefile" | "ntfs-hardlink" | "refs-block-clone"
+        );
         ExtentUsage {
             file_count: lease.cow_files,
             logical_bytes: lease.cow_logical_bytes,
-            shared_cow_bytes: lease.cow_logical_bytes,
-            exclusive_bytes: 0,
+            shared_cow_bytes: if is_zero_copy { lease.cow_logical_bytes } else { 0 },
+            exclusive_bytes: if is_zero_copy { 0 } else { lease.cow_logical_bytes },
             kernel_fiemap_verified: false,
         }
     };
