@@ -163,7 +163,6 @@ fn round16_nested_git_in_venv_idempotent_symlink_harvest_hook_bg_and_offline_sel
             .status()
             .unwrap();
         assert!(tar_st.success());
-        let real_sha = zentree::self_update::sha256_file_hex(&archive_path).unwrap();
 
         // 4a. Bad SHA-256 in `SHA256SUMS` MUST fail closed without touching `inst_ztree`!
         let bad_sha = "0".repeat(64);
