@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="196" viewBox="0 0 760 196" role="img" aria-labelledby="h">
+  <title id="h">How ZenTree works: Copy-on-Write sandbox creation, clean-room diff and harvest, and Attic-Before-Unlink snapshot recovery.</title>
+  <rect width="760" height="196" rx="8" fill="#171A1E" stroke="#282D34"/>
+  <rect x="20" y="22" width="224" height="152" rx="6" fill="#1D2127" stroke="#282D34"/>
+  <text x="36" y="48" fill="#B8F23A" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="700">1. ztree new lane-a</text>
+  <text x="36" y="74" fill="#E6EDF3" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="13" font-weight="600">28-54 ms CoW reflinks</text>
+  <text x="36" y="96" fill="#9198A1" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="12">Clones .venv &amp; node_modules</text>
+  <text x="36" y="114" fill="#9198A1" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="12">via FICLONE / clonefile and</text>
+  <text x="36" y="132" fill="#9198A1" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="12">signs PID-reuse-safe lease.</text>
+  <text x="36" y="156" fill="#B8F23A" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11">~0 B exclusive disk</text>
+
+  <line x1="244" y1="98" x2="268" y2="98" stroke="#B8F23A" stroke-width="2"/>
+  <rect x="268" y="22" width="224" height="152" rx="6" fill="#1D2127" stroke="#282D34"/>
+  <text x="284" y="48" fill="#B8F23A" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="700">2. ztree diff / harvest</text>
+  <text x="284" y="74" fill="#E6EDF3" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="13" font-weight="600">Clean-room merge-tree</text>
+  <text x="284" y="96" fill="#9198A1" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="12">Proves disjoint file scopes</text>
+  <text x="284" y="114" fill="#9198A1" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="12">across agent lanes and merges</text>
+  <text x="284" y="132" fill="#9198A1" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="12">cleanly with AST dry-run.</text>
+  <text x="284" y="156" fill="#B8F23A" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11">JSON diff receipts</text>
+
+  <line x1="492" y1="98" x2="516" y2="98" stroke="#B8F23A" stroke-width="2"/>
+  <rect x="516" y="22" width="224" height="152" rx="6" fill="#1D2127" stroke="#282D34"/>
+  <text x="532" y="48" fill="#B8F23A" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="700">3. ztree close / restore</text>
+  <text x="532" y="74" fill="#E6EDF3" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="13" font-weight="600">Attic-Before-Unlink</text>
+  <text x="532" y="96" fill="#9198A1" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="12">Archives &amp; round-trip verifies</text>
+  <text x="532" y="114" fill="#9198A1" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="12">dirty/unmerged work in Zstd</text>
+  <text x="532" y="132" fill="#9198A1" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="12">before descriptor unlink.</text>
+  <text x="532" y="156" fill="#B8F23A" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11">Zero lost bytes</text>
+</svg>

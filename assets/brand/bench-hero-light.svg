@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="348" viewBox="0 0 760 348" role="img" aria-labelledby="t">
+  <title id="t">ZenTree vs stock git worktree + environment unpack: 1.04 GiB Python and Node monorepo spins up in 53.5 ms vs 1,133.5 ms (21.2x faster) with 3.1 KB exclusive disk vs 1.04 GB; 16 parallel agent sandboxes use 50 KB exclusive disk vs 16.6 GB.</title>
+  <rect width="760" height="348" rx="8" fill="#FAF9F5" stroke="#D8D5CA"/>
+  <text x="24" y="34" fill="#141615" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="16" font-weight="700">Sandbox spin-up &amp; exclusive disk usage</text>
+  <text x="736" y="34" text-anchor="end" fill="#565E66" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="12">Lower is better (Ryzen 9 9950X3D, NVMe Btrfs)</text>
+  <line x1="24" y1="48" x2="736" y2="48" stroke="#D8D5CA"/>
+
+  <text x="24" y="76" fill="#141615" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="14" font-weight="600">1.04 GiB Python + Node monorepo (.venv + node_modules, 2,464 files)</text>
+  <text x="736" y="76" text-anchor="end" fill="#565E66" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12">ztree new --in monorepo</text>
+  <text x="86" y="102" text-anchor="end" fill="#141615" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="700">ztree</text>
+  <rect x="98" y="90" width="22" height="16" rx="3" fill="#1E6B24"/>
+  <text x="128" y="102" fill="#1E6B24" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="700">53.5 ms (3.1 KB exclusive disk)</text>
+  <text x="86" y="126" text-anchor="end" fill="#565E66" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12">stock</text>
+  <rect x="98" y="114" width="390" height="16" rx="3" fill="#8C959F"/>
+  <text x="496" y="126" fill="#565E66" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12">1,133.5 ms (1.04 GB)</text>
+  <text x="736" y="112" text-anchor="end" fill="#1E6B24" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="20" font-weight="700">21.2x</text>
+  <text x="736" y="128" text-anchor="end" fill="#565E66" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="11">faster</text>
+
+  <text x="24" y="166" fill="#141615" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="14" font-weight="600">387 MiB Python + native C/Rust wheels (.venv, 752 files)</text>
+  <text x="736" y="166" text-anchor="end" fill="#565E66" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12">ztree --bench</text>
+  <text x="86" y="192" text-anchor="end" fill="#141615" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="700">ztree</text>
+  <rect x="98" y="180" width="14" height="16" rx="3" fill="#1E6B24"/>
+  <text x="120" y="192" fill="#1E6B24" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="700">28.4 ms (969 B exclusive disk)</text>
+  <text x="86" y="216" text-anchor="end" fill="#565E66" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12">stock</text>
+  <rect x="98" y="204" width="202" height="16" rx="3" fill="#8C959F"/>
+  <text x="308" y="216" fill="#565E66" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12">408.8 ms cold (387.3 MB)</text>
+  <text x="736" y="202" text-anchor="end" fill="#1E6B24" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="20" font-weight="700">14.4x</text>
+  <text x="736" y="218" text-anchor="end" fill="#565E66" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="11">faster</text>
+
+  <text x="24" y="256" fill="#141615" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="14" font-weight="600">16-agent parallel swarm footprint (1.04 GiB monorepo x 16 sandboxes)</text>
+  <text x="86" y="282" text-anchor="end" fill="#141615" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="700">ztree</text>
+  <rect x="98" y="270" width="6" height="16" rx="3" fill="#1E6B24"/>
+  <text x="112" y="282" fill="#1E6B24" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="700">50 KB exclusive disk across all 16 sandboxes (0.86 s total)</text>
+  <text x="86" y="306" text-anchor="end" fill="#565E66" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12">stock</text>
+  <rect x="98" y="294" width="390" height="16" rx="3" fill="#8C959F"/>
+  <text x="496" y="306" fill="#565E66" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12">16.6 GB disk (18.1 s)</text>
+  <text x="736" y="292" text-anchor="end" fill="#1E6B24" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="20" font-weight="700">329,000x</text>
+  <text x="736" y="308" text-anchor="end" fill="#565E66" font-family="Inter, Adwaita Sans, system-ui, sans-serif" font-size="11">less disk</text>
+</svg>

@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ZenTree (ztree / zwt) - Instant Copy-on-Write Git Worktree Sandboxes</title>
+  <meta name="description" content="Provision isolated Git worktree sandboxes with zero-copy .venv and node_modules reflinks in 28-54 ms, harvest clean-room diffs, and recover dirty work byte-for-byte from the Attic.">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('zentree-theme');
+        var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    :root {
+      --bg: #F5F4EE;
+      --card: #ECEAE1;
+      --ctrl: #FAF9F5;
+      --border: #D8D5CA;
+      --ink: #141615;
+      --muted: #4A525A;
+      --accent: #1E6B24;
+      --accent-ink: #FAF9F5;
+      --bar-muted: #7B848E;
+      --warn: #8A4B08;
+      --font-sans: "Adwaita Sans", Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    html[data-theme="dark"] {
+      --bg: #111214;
+      --card: #171A1E;
+      --ctrl: #1D2127;
+      --border: #282D34;
+      --ink: #E6EDF3;
+      --muted: #9BA3AE;
+      --accent: #B8F23A;
+      --accent-ink: #111214;
+      --bar-muted: #4B535E;
+      --warn: #F0B44C;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.55;
+      -webkit-text-size-adjust: 100%;
+    }
+    a { color: var(--accent); text-underline-offset: 3px; }
+    .wrap {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 24px 20px 64px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+      padding: 6px 4px;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button, .btn-link {
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 600;
+      min-height: 44px;
+      padding: 10px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--ctrl);
+      color: var(--ink);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-decoration: none;
+      transition: border-color 140ms ease, background-color 140ms ease;
+    }
+    button:hover, .btn-link:hover { border-color: var(--accent); }
+    button:focus-visible, .btn-link:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    button[aria-pressed="true"], button.primary {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    .hero { padding: 36px 0 12px; }
+    h1 {
+      margin: 0 0 12px;
+      font-size: 34px;
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+    }
+    .lead {
+      margin: 0 0 24px;
+      max-width: 720px;
+      color: var(--muted);
+      font-size: 15px;
+    }
+    .panel {
+      padding: 28px 0 4px;
+      margin-bottom: 24px;
+      border-top: 1px solid var(--border);
+    }
+    h2 {
+      margin: 0 0 8px;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+    }
+    .sub {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 15px;
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .cmd-box {
+      display: flex;
+      align-items: stretch;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--ctrl);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      flex-wrap: wrap;
+    }
+    .cmd-text {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.5;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      flex: 1 1 260px;
+      align-self: center;
+    }
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .control-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      font-variant-numeric: tabular-nums;
+    }
+    .metric-card {
+      background: var(--ctrl);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px;
+    }
+    .metric-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .bar-row { margin-bottom: 12px; }
+    .bar-meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 14px;
+      margin-bottom: 5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .bar-track {
+      height: 14px;
+      background: var(--card);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 180ms ease;
+    }
+    .bar-fill.ztree { background: var(--accent); }
+    .bar-fill.stock { background: var(--bar-muted); }
+    .summary-line {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+    }
+    .sim-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+      gap: 16px;
+      margin-top: 14px;
+    }
+    .state-box {
+      background: var(--ctrl);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px;
+    }
+    .mono-log {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 10px 0 0;
+      color: var(--ink);
+    }
+    .status-line {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+    .status-line.warn { color: var(--warn); }
+    .limits-list {
+      margin: 8px 0 0;
+      padding-left: 20px;
+    }
+    .limits-list li { margin-bottom: 6px; }
+    footer {
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 14px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="https://github.com/PedroACFerreira/ZenTree">
+        <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
+          <path fill="currentColor" d="M2 2 L30 2 L30 6 L10 26 L30 26 L30 30 L2 30 L2 26 L22 6 L2 6 Z"/>
+          <path stroke="var(--accent)" stroke-width="2.8" stroke-linecap="round" fill="none" d="M20 18 L27 13 M20 18 L27 22"/>
+          <circle cx="27.5" cy="12.5" r="2.8" fill="var(--accent)"/>
+          <circle cx="27.5" cy="22.2" r="2.8" fill="var(--accent)"/>
+        </svg>
+        <span>ZenTree</span>
+      </a>
+      <div class="nav-actions">
+        <a class="btn-link" href="https://github.com/PedroACFerreira/ZenTree">GitHub Repository</a>
+        <a class="btn-link" href="https://github.com/PedroACFerreira/ZenTree/releases">Releases</a>
+        <button type="button" id="theme-toggle" aria-label="Switch color theme">Switch theme</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>Instant Copy-on-Write Git sandboxes for parallel coding agents.</h1>
+        <p class="lead">
+          Provision isolated Git worktrees with full Python and Node environments in 28 to 54 milliseconds using near-zero exclusive disk space, harvest clean-room diffs, and snapshot uncommitted edits to an authenticated Attic before any file is deleted.
+        </p>
+
+        <div class="panel" aria-labelledby="install-heading">
+          <h2 id="install-heading">Install in one command</h2>
+          <p class="sub">Installs standalone 1.5 MiB binaries into your user bin folder without modifying stock git. Automatic 24-hour SHA-256-verified GitHub Release updates are included.</p>
+          <div class="tabs" role="group" aria-label="Operating system">
+            <button type="button" class="os-btn" data-os="unix" aria-pressed="true">Linux &amp; macOS (with agent wiring)</button>
+            <button type="button" class="os-btn" data-os="win" aria-pressed="false">Windows PowerShell (Win 7 to 11)</button>
+            <button type="button" class="os-btn" data-os="cargo" aria-pressed="false">Cargo from source</button>
+          </div>
+          <div class="cmd-box">
+            <code class="cmd-text" id="install-cmd">curl -fsSL https://raw.githubusercontent.com/PedroACFerreira/ZenTree/main/scripts/install.sh | bash -s -- --auto</code>
+            <button type="button" id="copy-btn" class="primary">Copy command</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="calc-heading">
+        <h2 id="calc-heading">Parallel agent swarm calculator (measured hardware numbers)</h2>
+        <p class="sub">Measured on AMD Ryzen 9 9950X3D (NVMe Btrfs, Fedora Linux x86_64) verified via kernel FS_IOC_FIEMAP shared-extent inspection.</p>
+
+        <div class="controls-row">
+          <div class="control-group">
+            <span class="control-label">Repository profile</span>
+            <div class="tabs" role="group" aria-label="Repository profile">
+              <button type="button" class="prof-btn" data-prof="monorepo" aria-pressed="true">1.04 GiB Python + Node</button>
+              <button type="button" class="prof-btn" data-prof="venv" aria-pressed="false">387 MiB Python wheels</button>
+              <button type="button" class="prof-btn" data-prof="clean" aria-pressed="false">Clean Rust/Go repo</button>
+            </div>
+          </div>
+          <div class="control-group">
+            <span class="control-label">Concurrent agent sandboxes</span>
+            <div class="tabs" role="group" aria-label="Agent count">
+              <button type="button" class="cnt-btn" data-cnt="1" aria-pressed="false">1 agent</button>
+              <button type="button" class="cnt-btn" data-cnt="4" aria-pressed="false">4 agents</button>
+              <button type="button" class="cnt-btn" data-cnt="16" aria-pressed="true">16 agents</button>
+              <button type="button" class="cnt-btn" data-cnt="64" aria-pressed="false">64 agents</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="metric-card">
+            <div class="metric-title">Total provisioning time</div>
+            <div class="bar-row">
+              <div class="bar-meta"><span>ztree new</span><strong id="time-ztree">0.86 s</strong></div>
+              <div class="bar-track"><div class="bar-fill ztree" id="bar-time-ztree" style="width: 5%"></div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-meta"><span>stock git worktree + unpack</span><span id="time-stock">18.14 s</span></div>
+              <div class="bar-track"><div class="bar-fill stock" id="bar-time-stock" style="width: 100%"></div></div>
+            </div>
+          </div>
+
+          <div class="metric-card">
+            <div class="metric-title">Exclusive disk blocks allocated</div>
+            <div class="bar-row">
+              <div class="bar-meta"><span>ztree CoW reflinks</span><strong id="disk-ztree">50.3 KB</strong></div>
+              <div class="bar-track"><div class="bar-fill ztree" id="bar-disk-ztree" style="width: 2%"></div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-meta"><span>stock duplicated environments</span><span id="disk-stock">16.58 GB</span></div>
+              <div class="bar-track"><div class="bar-fill stock" id="bar-disk-stock" style="width: 100%"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="summary-line" id="calc-summary">
+          Across 16 parallel sandboxes on the 1.04 GiB monorepo, ZenTree is 21.2x faster to spin up and saves 16.58 GB of duplicate SSD writes.
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="attic-heading">
+        <h2 id="attic-heading">Interactive Attic-Before-Unlink walkthrough (simulated state)</h2>
+        <p class="sub">Walk through how ZenTree protects uncommitted agent edits when closing or garbage-collecting a sandbox.</p>
+
+        <div class="tabs" role="group" aria-label="Lifecycle actions">
+          <button type="button" id="act-edit">1. Write uncommitted edits</button>
+          <button type="button" id="act-close" disabled>2. Close sandbox (snapshot to Attic)</button>
+          <button type="button" id="act-restore" disabled>3. Restore from Attic</button>
+          <button type="button" id="act-undo" disabled>Undo last step</button>
+        </div>
+
+        <div class="sim-grid">
+          <div class="state-box">
+            <div class="status-line" id="sb-status">Active clean sandbox: ztree/feat-auth</div>
+            <pre class="mono-log" id="sb-log">path    : ~/.cache/ztree/workspaces/8f3a1c/feat-auth
+lease   : ZTRLSE01 signed (PID 41820, 0 open fds)
+files   : src/auth.rs (clean), .venv (shared CoW)</pre>
+          </div>
+          <div class="state-box">
+            <div class="status-line" id="attic-status">Attic store: 0 snapshots</div>
+            <pre class="mono-log" id="attic-log">~/.cache/ztree/attic/ is empty.
+Clean sandboxes close immediately without writing snapshots.</pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="honest-heading">
+        <h2 id="honest-heading">When ZenTree helps most, and when it falls back</h2>
+        <ul class="limits-list">
+          <li><strong>Copy-on-Write filesystems (Linux Btrfs/XFS/bcachefs, macOS APFS):</strong> Zero-copy reflinks clone gigabyte environments in tens of milliseconds with kilobytes of metadata.</li>
+          <li><strong>Filesystems without reflinks (ext4, HFS+, Windows NTFS/FAT32/ExFAT, BSD UFS):</strong> ZenTree automatically falls back to isolated file copies while keeping live PID leases, clean-room diff/harvest receipts, descriptor-confined cleanup, and Attic recovery active.</li>
+          <li><strong>Legacy operating systems:</strong> Pure-static Linux musl binaries run on any Linux kernel 3.2 or newer (including Debian 8 to 12 and CentOS 7 with Git 2.5+), macOS resolves clonefile dynamically, and Windows supports PowerShell 2.0 through 7+.</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer>
+      <span>ZenTree v0.1.0 by Pedro Ferreira. Dual-licensed under MIT or Unlicense.</span>
+      <span>Sister tool to <a href="https://github.com/PedroACFerreira/ZenGit">ZenGit (zgit)</a>.</span>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var cmds = {
+        unix: 'curl -fsSL https://raw.githubusercontent.com/PedroACFerreira/ZenTree/main/scripts/install.sh | bash -s -- --auto',
+        win: '& ([scriptblock]::Create((irm https://raw.githubusercontent.com/PedroACFerreira/ZenTree/main/scripts/install.ps1))) -Mode auto',
+        cargo: 'cargo install --locked --git https://github.com/PedroACFerreira/ZenTree zentree'
+      };
+      var profiles = {
+        monorepo: { label: '1.04 GiB Python + Node monorepo', zMs: 53.53, sMs: 1133.47, zBytes: 3145, sBytes: 1036127305 },
+        venv:     { label: '387 MiB Python wheels repo',      zMs: 28.41, sMs: 408.77,  zBytes: 969,  sBytes: 387318729 },
+        clean:    { label: 'clean Rust/Go repo',              zMs: 20.78, sMs: 22.40,   zBytes: 36864, sBytes: 36864 }
+      };
+      var curProf = 'monorepo';
+      var curCnt = 16;
+
+      function fmtBytes(b) {
+        if (b >= 1e9) return (b / 1e9).toFixed(2) + ' GB';
+        if (b >= 1e6) return (b / 1e6).toFixed(1) + ' MB';
+        if (b >= 1e3) return (b / 1e3).toFixed(1) + ' KB';
+        return b + ' B';
+      }
+      function fmtTime(ms) {
+        if (ms >= 1000) return (ms / 1000).toFixed(2) + ' s';
+        return ms.toFixed(1) + ' ms';
+      }
+
+      function renderCalc() {
+        var p = profiles[curProf];
+        var zT = p.zMs * curCnt;
+        var sT = p.sMs * curCnt;
+        var zD = p.zBytes * curCnt;
+        var sD = p.sBytes * curCnt;
+        document.getElementById('time-ztree').textContent = fmtTime(zT);
+        document.getElementById('time-stock').textContent = fmtTime(sT);
+        document.getElementById('disk-ztree').textContent = fmtBytes(zD);
+        document.getElementById('disk-stock').textContent = fmtBytes(sD);
+        var tPct = Math.max(2, Math.min(100, (zT / sT) * 100));
+        var dPct = p.zBytes === p.sBytes ? 100 : Math.max(2, Math.min(100, (zD / sD) * 100));
+        document.getElementById('bar-time-ztree').style.width = tPct + '%';
+        document.getElementById('bar-disk-ztree').style.width = dPct + '%';
+        var speedup = (sT / zT).toFixed(1);
+        var saved = Math.max(0, sD - zD);
+        document.getElementById('calc-summary').textContent = saved > 0
+          ? 'Across ' + curCnt + ' parallel sandbox' + (curCnt > 1 ? 'es' : '') + ' on the ' + p.label + ', ZenTree is ' + speedup + 'x faster to spin up and saves ' + fmtBytes(saved) + ' of duplicate SSD writes.'
+          : 'Across ' + curCnt + ' parallel sandbox' + (curCnt > 1 ? 'es' : '') + ' on a ' + p.label + ' without heavy dependency folders, ZenTree adds PID leases and Attic safety at stock Git speed (' + fmtTime(zT) + ').';
+      }
+
+      var osBtns = document.querySelectorAll('.os-btn');
+      osBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          osBtns.forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
+          btn.setAttribute('aria-pressed', 'true');
+          document.getElementById('install-cmd').textContent = cmds[btn.getAttribute('data-os')];
+          document.getElementById('copy-btn').textContent = 'Copy command';
+        });
+      });
+
+      document.getElementById('copy-btn').addEventListener('click', function () {
+        var txt = document.getElementById('install-cmd').textContent;
+        var btn = document.getElementById('copy-btn');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(function () {
+            btn.textContent = 'Copied';
+          }).catch(function () { btn.textContent = 'Select text to copy'; });
+        } else {
+          btn.textContent = 'Select text to copy';
+        }
+      });
+
+      var profBtns = document.querySelectorAll('.prof-btn');
+      profBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          profBtns.forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
+          btn.setAttribute('aria-pressed', 'true');
+          curProf = btn.getAttribute('data-prof');
+          renderCalc();
+        });
+      });
+
+      var cntBtns = document.querySelectorAll('.cnt-btn');
+      cntBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          cntBtns.forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
+          btn.setAttribute('aria-pressed', 'true');
+          curCnt = parseInt(btn.getAttribute('data-cnt'), 10);
+          renderCalc();
+        });
+      });
+
+      var stages = [
+        {
+          sbStatus: 'Active clean sandbox: ztree/feat-auth',
+          sbWarn: false,
+          sbLog: 'path    : ~/.cache/ztree/workspaces/8f3a1c/feat-auth\nlease   : ZTRLSE01 signed (PID 41820, 0 open fds)\nfiles   : src/auth.rs (clean), .venv (shared CoW)',
+          atStatus: 'Attic store: 0 snapshots',
+          atLog: '~/.cache/ztree/attic/ is empty.\nClean sandboxes close immediately without writing snapshots.'
+        },
+        {
+          sbStatus: 'Dirty sandbox: 2 uncommitted files',
+          sbWarn: true,
+          sbLog: 'modified : src/auth.rs (+48 lines)\nuntracked: notes/oauth_tokens.schema.json\nfingerprint: xxh64=0x94c2e18b7a05d311',
+          atStatus: 'Attic store: armed before unlink',
+          atLog: 'Closing this sandbox requires round-trip verified Zstandard archival before any unlinkat() call runs.'
+        },
+        {
+          sbStatus: 'Sandbox closed & unlinked cleanly',
+          sbWarn: false,
+          sbLog: 'worktree removed via openat(O_NOFOLLOW) confinement.\n0 bytes lost: full state archived to Attic first.',
+          atStatus: 'Attic snapshot verified: att-20261230-8f3a1c',
+          atLog: 'meta.bin      : ZTRATT01 MAC verified\ndirty.tar.zst : 2 entries round-trip verified\nrestore cmd   : ztree restore att-20261230-8f3a1c'
+        },
+        {
+          sbStatus: 'Restored byte-for-byte: ztree/feat-auth',
+          sbWarn: false,
+          sbLog: 'restored : src/auth.rs (+48 lines, exact mode & bytes)\nrestored : notes/oauth_tokens.schema.json\nstatus   : ready to continue or harvest',
+          atStatus: 'Attic snapshot retained: att-20261230-8f3a1c',
+          atLog: 'Snapshot remains available in ~/.cache/ztree/attic/ until explicitly dropped via ztree attic drop.'
+        }
+      ];
+      var historyStack = [];
+      var curStage = 0;
+
+      function renderSim() {
+        var s = stages[curStage];
+        var sbEl = document.getElementById('sb-status');
+        sbEl.textContent = s.sbStatus;
+        sbEl.className = s.sbWarn ? 'status-line warn' : 'status-line';
+        document.getElementById('sb-log').textContent = s.sbLog;
+        document.getElementById('attic-status').textContent = s.atStatus;
+        document.getElementById('attic-log').textContent = s.atLog;
+        document.getElementById('act-edit').disabled = curStage !== 0;
+        document.getElementById('act-close').disabled = curStage !== 1;
+        document.getElementById('act-restore').disabled = curStage !== 2;
+        document.getElementById('act-undo').disabled = historyStack.length === 0;
+      }
+
+      function advanceTo(nextStage) {
+        historyStack.push(curStage);
+        curStage = nextStage;
+        renderSim();
+      }
+      document.getElementById('act-edit').addEventListener('click', function () { advanceTo(1); });
+      document.getElementById('act-close').addEventListener('click', function () { advanceTo(2); });
+      document.getElementById('act-restore').addEventListener('click', function () { advanceTo(3); });
+      document.getElementById('act-undo').addEventListener('click', function () {
+        if (historyStack.length > 0) {
+          curStage = historyStack.pop();
+          renderSim();
+        }
+      });
+
+      document.getElementById('theme-toggle').addEventListener('click', function () {
+        var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem('zentree-theme', next); } catch (e) {}
+      });
+
+      renderCalc();
+      renderSim();
+    })();
+  </script>
+</body>
+</html>

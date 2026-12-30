@@ -1,0 +1,17 @@
+name: Feature Request
+description: Propose an improvement for ZenTree (PedroACFerreira/ZenTree)
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Workflow or problem
+      description: Describe the workflow you want to speed up or simplify.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+    validations:
+      required: true

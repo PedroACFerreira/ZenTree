@@ -1,0 +1,177 @@
+name: ci
+on:
+  workflow_dispatch:
+  pull_request:
+    paths-ignore:
+      - "COPYING"
+      - "LICENSE-MIT"
+      - "UNLICENSE"
+      - "AI_POLICY.md"
+      - "CHANGELOG.md"
+      - "README.md"
+      - "SECURITY.md"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - "docs/**"
+      - "assets/**"
+      - "site/**"
+      - "skills/**"
+      - ".agents/**"
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "COPYING"
+      - "LICENSE-MIT"
+      - "UNLICENSE"
+      - "AI_POLICY.md"
+      - "CHANGELOG.md"
+      - "README.md"
+      - "SECURITY.md"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - "docs/**"
+      - "assets/**"
+      - "site/**"
+      - "skills/**"
+      - ".agents/**"
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  ZTREE_NO_AUTO_UPDATE: "1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-matrix:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            check_extras: true
+          - name: linux-aarch64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            check_extras: false
+          - name: macos-arm64
+            os: macos-15
+            target: aarch64-apple-darwin
+            check_extras: false
+          - name: macos-x86_64
+            os: macos-26-intel
+            target: x86_64-apple-darwin
+            check_extras: false
+          - name: windows-x86_64-msvc
+            os: windows-2022
+            target: x86_64-pc-windows-msvc
+            check_extras: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Verify repository slug consistency
+        if: matrix.check_extras
+        run: ./scripts/set-repo-url.sh --check
+      - name: Check Clippy on target
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: cargo clippy --locked --all-targets --target ${{ matrix.target }} -- -D warnings -D unused -D dead-code
+      - name: Build release binary
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: cargo build --locked --release --target ${{ matrix.target }}
+      - name: Run integration test suite & built-in --verify self-check
+        shell: bash
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: |
+          set -euo pipefail
+          EXT=""
+          [ "${{ runner.os }}" = "Windows" ] && EXT=".exe"
+          "target/${{ matrix.target }}/release/ztree${EXT}" --verify --json
+          cargo test --locked --release --target ${{ matrix.target }}
+      - name: Smoke-test Unix installer (Linux & macOS Bash 3.2+)
+        if: matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'x86_64-apple-darwin' || matrix.target == 'aarch64-apple-darwin'
+        run: |
+          stage="$(mktemp -d "${RUNNER_TEMP:-$HOME/.cache}/ztree-unix-stage.XXXXXX")"
+          prefix="$stage/prefix/bin"
+          skills_home="$stage/skills-home"
+          mkdir -p "$stage/pkg" "$prefix" "$skills_home"
+          cp "target/${{ matrix.target }}/release/ztree" "$stage/pkg/ztree"
+          cp scripts/install.sh "$stage/pkg/install.sh"
+          chmod 0755 "$stage/pkg/ztree" "$stage/pkg/install.sh"
+          ZTREE_SKILLS_HOME="$skills_home" /bin/bash "$stage/pkg/install.sh" --dry-run --auto --prefix "$prefix"
+          test ! -e "$prefix/ztree"
+          ZTREE_SKILLS_HOME="$skills_home" /bin/bash "$stage/pkg/install.sh" --auto --prefix "$prefix"
+          "$prefix/ztree" --ztree-version
+          "$prefix/zwt" --ztree-version
+          "$prefix/git-ztree" --ztree-version
+          ZTREE_SKILLS_HOME="$skills_home" /bin/bash "$stage/pkg/install.sh" --uninstall --prefix "$prefix"
+          test ! -e "$prefix/ztree"
+          test ! -e "$prefix/zwt"
+          rm -rf "$stage"
+
+  lint-docs-portability:
+    name: fmt, clippy, rustdoc, static musl, BSD/illumos, & MSRV 1.89
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: rustfmt, clippy
+          targets: x86_64-unknown-linux-musl, aarch64-unknown-linux-musl, i686-unknown-linux-gnu, aarch64-pc-windows-msvc, x86_64-unknown-freebsd, x86_64-unknown-netbsd, x86_64-unknown-illumos
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install musl toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+      - name: Check formatting, Clippy, & rustdoc
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --all-targets -- -D warnings -D unused -D dead-code
+          cargo doc --locked --no-deps --document-private-items
+      - name: Check static Linux x86_64 musl build & pure static ELF linkage
+        run: |
+          cargo build --locked --release --target x86_64-unknown-linux-musl
+          if readelf -l target/x86_64-unknown-linux-musl/release/ztree | grep -q INTERP; then
+            echo "error: musl binary has an ELF PT_INTERP dynamic loader segment" >&2
+            exit 1
+          fi
+          if readelf -d target/x86_64-unknown-linux-musl/release/ztree 2>/dev/null | grep -q NEEDED; then
+            echo "error: musl binary has DT_NEEDED shared libraries" >&2
+            exit 1
+          fi
+          target/x86_64-unknown-linux-musl/release/ztree --verify --json
+      - name: Check 32-bit x86, ARM64, BSD, & illumos portability
+        run: |
+          for tgt in i686-unknown-linux-gnu aarch64-unknown-linux-musl aarch64-pc-windows-msvc x86_64-unknown-freebsd x86_64-unknown-netbsd x86_64-unknown-illumos; do
+            cargo clippy --locked --target "$tgt" -- -D warnings -D unused -D dead-code
+          done
+      - name: Check MSRV 1.89
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: "1.89.0"
+      - name: Verify MSRV 1.89 build
+        run: cargo check --locked --all-targets
