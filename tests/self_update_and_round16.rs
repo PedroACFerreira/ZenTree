@@ -219,6 +219,7 @@ fn round16_nested_git_in_venv_idempotent_symlink_harvest_hook_bg_and_offline_sel
                 .unwrap()
                 .success()
         );
+        let real_sha = zentree::self_update::sha256_file_hex(&archive_path).unwrap();
         fs::write(rel_dir.join("SHA256SUMS"), format!("{real_sha}  {archive_name}\n")).unwrap();
         let ok_res = Command::new(&inst_ztree)
             .env("ZTREE_CACHE_DIR", &env.cache_dir)
