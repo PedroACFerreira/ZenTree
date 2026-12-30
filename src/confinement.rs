@@ -1313,7 +1313,7 @@ impl TestScratchDir {
     pub fn create(prefix: &str) -> io::Result<Self> {
         let base = crate::sys::user_home_dir()
             .filter(|h| is_safe_non_tmp_path(h))
-            .map(|h| h.join(".cache/scratch/zentree-tests"))
+            .map(|h| h.join(".cache").join("scratch").join("zentree-tests"))
             .or_else(|| crate::sys::safe_scratch_dir().map(|s| s.join("zentree-tests")))
             .ok_or_else(|| {
                 io::Error::new(ErrorKind::NotFound, "no non-/tmp scratch base available")

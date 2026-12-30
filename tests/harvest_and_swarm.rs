@@ -342,7 +342,7 @@ fn sixty_four_worktree_concurrent_agent_swarm_zero_lock_contention_and_zero_work
                 let env_ref = &env;
                 s.spawn(move || {
                     for k in 0..8usize {
-                        let name = format!("swarm-{}", t * 8 + k);
+                        let name = format!("swarm-{:02}", t * 8 + k);
                         env_ref.run_ok(&["compact", &name, "--json"]);
                         env_ref.run_ok(&["close", &name, "--json"]);
                     }

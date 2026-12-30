@@ -475,7 +475,7 @@ pub fn ztree_root_dir() -> Option<PathBuf> {
             if let Some(la) = env_path("LOCALAPPDATA").filter(|p| is_safe_non_tmp_path(p)) {
                 return Some(la.join("ztree"));
             }
-            Some(user_home_dir().filter(|p| is_safe_non_tmp_path(p))?.join(".cache/ztree"))
+            Some(user_home_dir().filter(|p| is_safe_non_tmp_path(p))?.join(".cache").join("ztree"))
         })
         .clone()
 }
