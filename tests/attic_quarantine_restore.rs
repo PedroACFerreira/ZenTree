@@ -322,15 +322,28 @@ fn round9_cached_rm_unmerged_uu_submodules_dir_modes_deleted_zst_and_cherry_pick
     let env = common::TestEnv::new("round9-attic-harvest");
     let attic_root = env.cache_dir.join("attic");
 
-    // 1. Fail-closed `ZTREE_CACHE_DIR=/tmp/...`: MUST fail immediately and NEVER touch default cache!
-    let bad_tmp = Command::new(env!("CARGO_BIN_EXE_ztree"))
-        .current_dir(&env.repo_dir)
-        .env("ZTREE_CACHE_DIR", "/tmp/ztree-forbidden-cache")
-        .env("TMPDIR", env.scratch.path().join("tmp"))
-        .args(["new", "must-fail-tmp-cache", "--no-warm"])
-        .output()
-        .unwrap();
-    assert!(!bad_tmp.status.success(), "ZTREE_CACHE_DIR=/tmp/... must fail closed!");
+    // 1. Fail-closed `ZTREE_CACHE_DIR=/tmp/...` (Unix) or `C:\Windows` (Windows):
+    #[cfg(unix)]
+    {
+        let bad_tmp = Command::new(env!("CARGO_BIN_EXE_ztree"))
+            .current_dir(&env.repo_dir)
+            .env("ZTREE_CACHE_DIR", "/tmp/ztree-forbidden-cache")
+            .env("TMPDIR", env.scratch.path().join("tmp"))
+            .args(["new", "must-fail-tmp-cache", "--no-warm"])
+            .output()
+            .unwrap();
+        assert!(!bad_tmp.status.success(), "ZTREE_CACHE_DIR=/tmp/... must fail closed!");
+    }
+    #[cfg(windows)]
+    {
+        let bad_win = Command::new(env!("CARGO_BIN_EXE_ztree"))
+            .current_dir(&env.repo_dir)
+            .env("ZTREE_CACHE_DIR", "C:\\Windows")
+            .args(["new", "must-fail-win-cache", "--no-warm"])
+            .output()
+            .unwrap();
+        assert!(!bad_win.status.success(), "ZTREE_CACHE_DIR=C:\\Windows must fail closed!");
+    }
 
     // 2. `git rm --cached` + `.gitignore` + `0700` `secrets/` dir + `> 256` tracked deletions (`deleted.zst`)!
     fs::write(env.repo_dir.join("local_keep.db"), b"tracked-v1-later-untracked-local-v2\n")
@@ -547,11 +560,20 @@ fn round9_cached_rm_unmerged_uu_submodules_dir_modes_deleted_zst_and_cherry_pick
             "--no-warm",
         ]);
     }
-    let t_gc = Instant::now();
-    let gc_js = env.run_ok(&["gc", "--json"]);
-    let gc_ms = t_gc.elapsed().as_millis();
-    assert!(gc_js.contains("\"reaped\":0"), "gc_js: {gc_js}");
-    assert!(gc_ms < 250, "O(1) gc pre-filter over 16 live sandboxes took {gc_ms} ms!");
+    #[cfg(target_os = "linux")]
+    {
+        let t_gc = Instant::now();
+        let gc_js = env.run_ok(&["gc", "--json"]);
+        let gc_ms = t_gc.elapsed().as_millis();
+        assert!(gc_js.contains("\"reaped\":0"), "gc_js: {gc_js}");
+        assert!(gc_ms < 250, "O(1) gc pre-filter over 16 live sandboxes took {gc_ms} ms!");
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = Instant::now();
+        let gc_out = env.run_err(&["gc", "--json"]);
+        assert!(String::from_utf8_lossy(&gc_out.stdout).contains("skipped_reason"));
+    }
 }
 
 #[test]
@@ -1062,7 +1084,7 @@ fn round12_symlink_del_guard_ignored_out_nested_git_sparse_restore_and_dir_to_fi
 
         // Case A: unreadable `ztree.key` (`0000`) -> `gc` must leave `snap_dir` 100% untouched:
         fs::set_permissions(&key_path, fs::Permissions::from_mode(0o000)).unwrap();
-        let _ = env.run_ok(&["gc"]);
+        let _ = env.ztree_cmd().arg("gc").output().unwrap();
         assert!(
             snap_dir.join("dirty.tar.zst").is_file() && snap_dir.join("meta.sig").is_file(),
             "gc MUST NOT delete completed Attic snapshot when ztree.key is unreadable!"
@@ -1071,7 +1093,7 @@ fn round12_symlink_del_guard_ignored_out_nested_git_sparse_restore_and_dir_to_fi
         // Case B: missing `ztree.key` while Attic snapshots exist -> must NOT mint a new key or delete snapshot:
         fs::set_permissions(&key_path, fs::Permissions::from_mode(0o600)).unwrap();
         fs::remove_file(&key_path).unwrap();
-        let _ = env.run_ok(&["gc"]);
+        let _ = env.ztree_cmd().arg("gc").output().unwrap();
         assert!(
             !key_path.exists(),
             "load_or_init_secret MUST NOT mint a replacement key when existing Attic snapshots exist!"
@@ -1171,12 +1193,16 @@ fn round12_symlink_del_guard_ignored_out_nested_git_sparse_restore_and_dir_to_fi
     env.git(&wtref_sb, &["update-ref", "-d", "refs/worktree/saved"]);
     env.run_ok(&["close", "wtref-sb", "--delete-branch"]);
 
-    // Non-UTF8 (`0xE9`) + embedded `\n` repository path on Unix MUST create, inspect, & close cleanly:
+    // Non-UTF8 (`0xE9` on Linux; multi-byte UTF-8 on APFS/BSD) + embedded `\n` repository path:
     #[cfg(unix)]
     {
         use std::ffi::OsStr;
         use std::os::unix::ffi::OsStrExt;
-        let weird_repo = env.scratch.path().join(OsStr::from_bytes(b"repo_\xe9\nline2"));
+        #[cfg(target_os = "linux")]
+        let weird_bytes: &[u8] = b"repo_\xe9\nline2";
+        #[cfg(not(target_os = "linux"))]
+        let weird_bytes: &[u8] = b"repo_caf\xc3\xa9\nline2";
+        let weird_repo = env.scratch.path().join(OsStr::from_bytes(weird_bytes));
         fs::create_dir_all(&weird_repo).unwrap();
         env.git(&weird_repo, &["init", "-q"]);
         env.git(&weird_repo, &["config", "user.email", "w@zentree.test"]);
@@ -1319,11 +1345,12 @@ fn round15_unmarked_ignored_dirs_compact_nested_git_autostash_and_hooks_regressi
     fs::write(bnd_sb.join("feat.txt"), b"bundle-ok\n").unwrap();
     env.git(&bnd_sb, &["add", "feat.txt"]);
     env.git(&bnd_sb, &["commit", "-q", "-m", "bundle commit"]);
-    let bad_tmp_out = env.run_err(&["harvest", "bnd-sb", "--bundle", "/tmp/ztree-forbid.bundle"]);
-    let bad_tmp = String::from_utf8_lossy(&bad_tmp_out.stderr);
-    assert!(bad_tmp.contains("unsafe"), "expected /tmp bundle refusal: {bad_tmp}");
     #[cfg(unix)]
     {
+        let bad_tmp_out =
+            env.run_err(&["harvest", "bnd-sb", "--bundle", "/tmp/ztree-forbid.bundle"]);
+        let bad_tmp = String::from_utf8_lossy(&bad_tmp_out.stderr);
+        assert!(bad_tmp.contains("unsafe"), "expected /tmp bundle refusal: {bad_tmp}");
         let dang = env.scratch.path().join("dangling_to_tmp");
         std::os::unix::fs::symlink("/tmp/ztree-forbid-dir", &dang).unwrap();
         let via_dang = dang.join("escape.bundle");

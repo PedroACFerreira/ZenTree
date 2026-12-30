@@ -66,8 +66,19 @@ fn pid_reuse_spoofing_and_live_open_fd_guard_block_compact_close_and_gc() {
 
     env.run_err(&["compact", "live-owner-sb"]);
     env.run_err(&["close", "live-owner-sb"]);
-    let gc_live = env.run_ok(&["gc", "--json"]);
-    assert!(gc_live.contains("\"reaped\":0"), "gc must never sweep live-owner sandbox: {gc_live}");
+    #[cfg(target_os = "linux")]
+    {
+        let gc_live = env.run_ok(&["gc", "--json"]);
+        assert!(
+            gc_live.contains("\"reaped\":0"),
+            "gc must never sweep live-owner sandbox: {gc_live}"
+        );
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let gc_out = env.run_err(&["gc", "--json"]);
+        assert!(String::from_utf8_lossy(&gc_out.stdout).contains("skipped_reason"));
+    }
     assert!(live_sb.join("target/live.rlib").exists());
 
     // 3. Crashed owner (`--owner-pid 0`) WHILE a background child process holds `cwd` and an open

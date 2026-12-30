@@ -147,20 +147,38 @@ fn hostile_symlinks_root_swap_readonly_dirs_and_cachedir_confinement() {
 
 #[test]
 fn protected_and_tmp_paths_rejected_unconditionally() {
-    for bad in [
-        "/",
-        "/etc",
-        "/usr",
-        "/tmp",
-        "/tmp/ztree-forbidden",
-        "/dev/shm/ztree-forbidden",
-        "/run/user/1000/ztree-forbidden",
-        "/home/pedro",
-        "/home/pedro/.cache/kache",
-        "/home/pedro/.cache/kache/sub",
-        "/home/pedro/Desktop/Personal_Projects/Canvas/app",
-        "/home/pedro/Desktop/Personal_Projects/Canvas/workspace",
-    ] {
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .expect("HOME or USERPROFILE");
+    assert!(is_protected_path(Path::new(&home)), "expected '{home}' to be protected!");
+
+    #[cfg(unix)]
+    {
+        let kache = format!("{home}/.cache/kache");
+        let kache_sub = format!("{home}/.cache/kache/sub");
+        let canvas_app = format!("{home}/Desktop/Personal_Projects/Canvas/app");
+        let canvas_ws = format!("{home}/Desktop/Personal_Projects/Canvas/workspace");
+        for bad in [
+            "/",
+            "/etc",
+            "/usr",
+            "/tmp",
+            "/tmp/ztree-forbidden",
+            "/dev/shm/ztree-forbidden",
+            "/run/user/1000/ztree-forbidden",
+            kache.as_str(),
+            kache_sub.as_str(),
+            canvas_app.as_str(),
+            canvas_ws.as_str(),
+        ] {
+            assert!(
+                is_protected_path(Path::new(bad)),
+                "expected '{bad}' to be classified as protected!"
+            );
+        }
+    }
+    #[cfg(windows)]
+    for bad in ["C:\\", "C:\\Windows", "C:\\Program Files"] {
         assert!(
             is_protected_path(Path::new(bad)),
             "expected '{bad}' to be classified as protected!"
@@ -168,10 +186,17 @@ fn protected_and_tmp_paths_rejected_unconditionally() {
     }
 
     let env = common::TestEnv::new("tmp-reject");
-    let out = env.run_err(&["new", "bad-tmp", "--path", "/tmp/never-create-here"]);
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("/tmp") || stderr.contains("unsafe"));
-    assert!(!Path::new("/tmp/never-create-here").exists());
+    #[cfg(unix)]
+    {
+        let out = env.run_err(&["new", "bad-tmp", "--path", "/tmp/never-create-here"]);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains("/tmp") || stderr.contains("unsafe"));
+        assert!(!Path::new("/tmp/never-create-here").exists());
+    }
+    #[cfg(windows)]
+    {
+        env.run_err(&["new", "bad-win", "--path", "C:\\Windows"]);
+    }
 
     // Symlinked-parent escape check (`<scratch>/sym_parent/new_child` where `sym_parent -> /tmp`):
     #[cfg(unix)]

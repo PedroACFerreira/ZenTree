@@ -248,6 +248,10 @@ pub fn git_cmd_clean(git_bin: &Path) -> Command {
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("ZGIT_BYPASS", "1")
         .env("ZGIT_NO_STATS", "1");
+    #[cfg(windows)]
+    {
+        cmd.args(["-c", "core.longpaths=true"]);
+    }
     for var in SCRUBBED_GIT_ENV_VARS {
         cmd.env_remove(var);
     }

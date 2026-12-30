@@ -316,18 +316,43 @@ fn sixty_four_worktree_concurrent_agent_swarm_zero_lock_contention_and_zero_work
         });
     }
 
-    // Compact build caches across all 64 sandboxes in one sweep:
-    let comp_js = env.run_ok(&["compact", "--all", "--json"]);
-    assert!(comp_js.contains("\"sandboxes_compacted\":64"), "comp_js: {comp_js}");
+    #[cfg(target_os = "linux")]
+    {
+        // Compact build caches across all 64 sandboxes in one sweep:
+        let comp_js = env.run_ok(&["compact", "--all", "--json"]);
+        assert!(comp_js.contains("\"sandboxes_compacted\":64"), "comp_js: {comp_js}");
 
-    // Sleep 1.15s so the 1-second TTL expires, then run `ztree gc --json`:
-    std::thread::sleep(std::time::Duration::from_millis(1150));
-    let gc_js = env.run_ok(&["gc", "--json"]);
-    assert!(gc_js.contains("\"reaped\":64"), "expected all 64 expired sandboxes swept: {gc_js}");
-    assert!(
-        gc_js.contains("\"attic_snapshots\":32"),
-        "expected all 32 dirty sandboxes quarantined to Attic: {gc_js}"
-    );
+        // Sleep 1.15s so the 1-second TTL expires, then run `ztree gc --json`:
+        std::thread::sleep(std::time::Duration::from_millis(1150));
+        let gc_js = env.run_ok(&["gc", "--json"]);
+        assert!(
+            gc_js.contains("\"reaped\":64"),
+            "expected all 64 expired sandboxes swept: {gc_js}"
+        );
+        assert!(
+            gc_js.contains("\"attic_snapshots\":32"),
+            "expected all 32 dirty sandboxes quarantined to Attic: {gc_js}"
+        );
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        // On non-Linux OSes without system-wide `/proc` FD visibility, bulk `compact --all` / `gc`
+        // fail closed while explicit named `compact <name>` and `close <name>` work concurrently:
+        env.run_err(&["compact", "--all", "--json"]);
+        env.run_err(&["gc", "--json"]);
+        std::thread::scope(|s| {
+            for t in 0..8usize {
+                let env_ref = &env;
+                s.spawn(move || {
+                    for k in 0..8usize {
+                        let name = format!("swarm-{}", t * 8 + k);
+                        env_ref.run_ok(&["compact", &name, "--json"]);
+                        env_ref.run_ok(&["close", &name, "--json"]);
+                    }
+                });
+            }
+        });
+    }
 
     let attic_js = env.run_ok(&["attic", "list", "--json"]);
     assert!(attic_js.contains("\"count\":32"), "expected 32 Attic snapshots: {attic_js}");
