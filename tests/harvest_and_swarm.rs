@@ -316,8 +316,7 @@ fn sixty_four_worktree_concurrent_agent_swarm_zero_lock_contention_and_zero_work
         });
     }
 
-    #[cfg(target_os = "linux")]
-    {
+    if zentree::lease::HAS_FULL_OPEN_REF_VISIBILITY {
         // Compact build caches across all 64 sandboxes in one sweep:
         let comp_js = env.run_ok(&["compact", "--all", "--json"]);
         assert!(comp_js.contains("\"sandboxes_compacted\":64"), "comp_js: {comp_js}");
@@ -333,10 +332,8 @@ fn sixty_four_worktree_concurrent_agent_swarm_zero_lock_contention_and_zero_work
             gc_js.contains("\"attic_snapshots\":32"),
             "expected all 32 dirty sandboxes quarantined to Attic: {gc_js}"
         );
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        // On non-Linux OSes without system-wide `/proc` FD visibility, bulk `compact --all` / `gc`
+    } else {
+        // On OSes without system-wide open-FD visibility (Windows), bulk `compact --all` / `gc`
         // fail closed while explicit named `compact <name>` and `close <name>` work concurrently:
         env.run_err(&["compact", "--all", "--json"]);
         env.run_err(&["gc", "--json"]);

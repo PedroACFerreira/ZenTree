@@ -66,16 +66,13 @@ fn pid_reuse_spoofing_and_live_open_fd_guard_block_compact_close_and_gc() {
 
     env.run_err(&["compact", "live-owner-sb"]);
     env.run_err(&["close", "live-owner-sb"]);
-    #[cfg(target_os = "linux")]
-    {
+    if zentree::lease::HAS_FULL_OPEN_REF_VISIBILITY {
         let gc_live = env.run_ok(&["gc", "--json"]);
         assert!(
             gc_live.contains("\"reaped\":0"),
             "gc must never sweep live-owner sandbox: {gc_live}"
         );
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
+    } else {
         let gc_out = env.run_err(&["gc", "--json"]);
         assert!(String::from_utf8_lossy(&gc_out.stdout).contains("skipped_reason"));
     }

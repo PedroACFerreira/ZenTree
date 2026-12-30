@@ -329,6 +329,20 @@ pub fn is_protected_path(p: &Path) -> bool {
         if comps.len() <= 2 {
             return true;
         }
+        #[cfg(windows)]
+        if let Some(std::path::Component::Normal(top)) = comps.get(2) {
+            let t = top.to_string_lossy();
+            if t.eq_ignore_ascii_case("windows")
+                || t.eq_ignore_ascii_case("program files")
+                || t.eq_ignore_ascii_case("program files (x86)")
+                || t.eq_ignore_ascii_case("programdata")
+                || t.eq_ignore_ascii_case("system volume information")
+                || t.eq_ignore_ascii_case("$recycle.bin")
+                || (comps.len() == 3 && t.eq_ignore_ascii_case("users"))
+            {
+                return true;
+            }
+        }
         if is_ramdisk_prefix(cand) {
             return true;
         }
@@ -438,9 +452,9 @@ pub fn ztree_root_dir() -> Option<PathBuf> {
         return is_safe_non_tmp_path(ov).then(|| ov.clone());
     }
     if let Some(custom) = env_path("ZTREE_CACHE_DIR") {
-        // Fail closed when `ZTREE_CACHE_DIR` is explicitly set to `/tmp`, relative, or symlinked:
-        // NEVER silently fall through to mutating the user's live `~/.cache/ztree`!
-        if !is_safe_non_tmp_path(&custom) {
+        // Fail closed when `ZTREE_CACHE_DIR` is explicitly set to `/tmp`, system roots, relative,
+        // or symlinked: NEVER silently fall through to mutating the user's live `~/.cache/ztree`!
+        if !is_safe_non_tmp_path(&custom) || is_protected_path(&custom) {
             return None;
         }
         #[cfg(unix)]

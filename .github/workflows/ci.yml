@@ -106,7 +106,7 @@ jobs:
           EXT=""
           [ "${{ runner.os }}" = "Windows" ] && EXT=".exe"
           "target/${{ matrix.target }}/release/ztree${EXT}" --verify --json
-          cargo test --locked --release --target ${{ matrix.target }}
+          cargo test --locked --release --no-fail-fast --target ${{ matrix.target }}
       - name: Smoke-test Unix installer (Linux & macOS Bash 3.2+)
         if: matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'x86_64-apple-darwin' || matrix.target == 'aarch64-apple-darwin'
         run: |

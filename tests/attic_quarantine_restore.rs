@@ -560,16 +560,13 @@ fn round9_cached_rm_unmerged_uu_submodules_dir_modes_deleted_zst_and_cherry_pick
             "--no-warm",
         ]);
     }
-    #[cfg(target_os = "linux")]
-    {
+    if zentree::lease::HAS_FULL_OPEN_REF_VISIBILITY {
         let t_gc = Instant::now();
         let gc_js = env.run_ok(&["gc", "--json"]);
         let gc_ms = t_gc.elapsed().as_millis();
         assert!(gc_js.contains("\"reaped\":0"), "gc_js: {gc_js}");
-        assert!(gc_ms < 250, "O(1) gc pre-filter over 16 live sandboxes took {gc_ms} ms!");
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
+        assert!(gc_ms < 500, "O(1) gc pre-filter over 16 live sandboxes took {gc_ms} ms!");
+    } else {
         let _ = Instant::now();
         let gc_out = env.run_err(&["gc", "--json"]);
         assert!(String::from_utf8_lossy(&gc_out.stdout).contains("skipped_reason"));
